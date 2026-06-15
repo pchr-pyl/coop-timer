@@ -47,9 +47,7 @@ export default function DisplayPage() {
   const [remaining, setRemaining] = useState(0)
   const [clock, setClock]       = useState({ timeStr: '--:--:--', dateStr: '' })
   const [customMin, setCustomMin] = useState(5)
-  const stateRef        = useRef<StateResponse | null>(null)
-  const lastServerRem   = useRef(0)    // server-calculated remaining at last fetch
-  const lastFetchAt     = useRef(0)    // local Date.now() when fetch completed
+  const stateRef = useRef<StateResponse | null>(null)
 
   /* clock */
   useEffect(() => {
@@ -65,9 +63,6 @@ export default function DisplayPage() {
       const data: StateResponse = await fetch('/api/state', { cache: 'no-store' }).then(r => r.json())
       setState(data)
       stateRef.current = data
-      // Use server-computed remaining as base; record local time to count from here
-      lastServerRem.current = data.timer.remaining
-      lastFetchAt.current   = Date.now()
       setRemaining(data.timer.remaining)
     } catch {}
   }, [])
@@ -78,12 +73,11 @@ export default function DisplayPage() {
     return () => clearInterval(id)
   }, [fetchState])
 
-  /* local 1-second tick — counts elapsed seconds from last fetch (avoids clock skew) */
+  /* local 1-second tick — just -1 per tick; poll every 2s corrects drift */
   useEffect(() => {
     if (state?.timer.status !== 'running') return
     const id = setInterval(() => {
-      const elapsed = Math.floor((Date.now() - lastFetchAt.current) / 1000)
-      setRemaining(Math.max(0, lastServerRem.current - elapsed))
+      setRemaining(prev => Math.max(0, prev - 1))
     }, 1000)
     return () => clearInterval(id)
   }, [state?.timer.status, state?.timer.startTime])
