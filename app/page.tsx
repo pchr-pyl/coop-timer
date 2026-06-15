@@ -2,18 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
-import type { StateResponse, TimerData } from '@/lib/types'
-
-/* ── helpers ─────────────────────────────────────────── */
-function getClientRemaining(timer: TimerData): number {
-  if (timer.status === 'idle') return timer.duration
-  if (timer.status === 'finished') return 0
-  const start = new Date(timer.startTime!).getTime()
-  if (timer.status === 'paused') {
-    return Math.max(0, timer.duration - Math.floor((new Date(timer.pausedAt!).getTime() - start) / 1000))
-  }
-  return Math.max(0, timer.duration - Math.floor((Date.now() - start) / 1000))
-}
+import type { StateResponse } from '@/lib/types'
 
 function fmt(s: number) {
   const h = Math.floor(s / 3600)
@@ -54,11 +43,13 @@ const DEFAULT_LOGOS = [
    MAIN COMPONENT
 ══════════════════════════════════════════════════════ */
 export default function DisplayPage() {
-  const [state, setState]     = useState<StateResponse | null>(null)
+  const [state, setState]       = useState<StateResponse | null>(null)
   const [remaining, setRemaining] = useState(0)
-  const [clock, setClock]     = useState({ timeStr: '--:--:--', dateStr: '' })
+  const [clock, setClock]       = useState({ timeStr: '--:--:--', dateStr: '' })
   const [customMin, setCustomMin] = useState(5)
-  const stateRef = useRef<StateResponse | null>(null)
+  const stateRef        = useRef<StateResponse | null>(null)
+  const lastServerRem   = useRef(0)    // server-calculated remaining at last fetch
+  const lastFetchAt     = useRef(0)    // local Date.now() when fetch completed
 
   /* clock */
   useEffect(() => {
@@ -74,7 +65,10 @@ export default function DisplayPage() {
       const data: StateResponse = await fetch('/api/state', { cache: 'no-store' }).then(r => r.json())
       setState(data)
       stateRef.current = data
-      setRemaining(getClientRemaining(data.timer))
+      // Use server-computed remaining as base; record local time to count from here
+      lastServerRem.current = data.timer.remaining
+      lastFetchAt.current   = Date.now()
+      setRemaining(data.timer.remaining)
     } catch {}
   }, [])
 
@@ -84,11 +78,12 @@ export default function DisplayPage() {
     return () => clearInterval(id)
   }, [fetchState])
 
-  /* local 1-second tick */
+  /* local 1-second tick — counts elapsed seconds from last fetch (avoids clock skew) */
   useEffect(() => {
     if (state?.timer.status !== 'running') return
     const id = setInterval(() => {
-      if (stateRef.current) setRemaining(getClientRemaining(stateRef.current.timer))
+      const elapsed = Math.floor((Date.now() - lastFetchAt.current) / 1000)
+      setRemaining(Math.max(0, lastServerRem.current - elapsed))
     }, 1000)
     return () => clearInterval(id)
   }, [state?.timer.status, state?.timer.startTime])
