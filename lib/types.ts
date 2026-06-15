@@ -1,0 +1,58 @@
+export type TimerStatus = 'idle' | 'running' | 'paused' | 'finished'
+
+export interface EventData {
+  name: string
+  subtitle: string
+  date: string
+  venue: string
+  organizer: string
+  footerText: string
+}
+
+export interface TimerData {
+  status: TimerStatus
+  startTime: string | null
+  duration: number
+  pausedAt: string | null
+  label: string
+}
+
+export interface Session {
+  id: string
+  name: string
+  startTime: string
+  endTime: string
+  description: string
+  isActive: boolean
+}
+
+export interface AnnouncementData {
+  message: string
+  type: 'banner' | 'fullscreen'
+  active: boolean
+}
+
+export interface Logo {
+  id: string
+  data: string
+  name: string
+  order: number
+}
+
+export interface AppState {
+  event: EventData
+  timer: TimerData
+  schedule: Session[]
+  announcement: AnnouncementData | null
+  logos: Logo[]
+}
+
+export interface StateResponse {
+  event: EventData
+  timer: TimerData & { remaining: number }
+  schedule: Session[]
+  announcement: AnnouncementData | null
+  logos: Logo[]
+  currentSession: Session | null
+  nextSession: Session | null
+}
