@@ -4,15 +4,13 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { QRCodeSVG } from 'qrcode.react'
-import { Timer, Calendar, Image, Megaphone, Settings, LogOut, Monitor, Smartphone, QrCode, ExternalLink } from 'lucide-react'
-import TimerTab from '@/components/admin/tabs/TimerTab'
+import { Timer, Calendar, Image, Megaphone, Settings, LogOut, Monitor, QrCode, ExternalLink } from 'lucide-react'
 import EventTab from '@/components/admin/tabs/EventTab'
 import ScheduleTab from '@/components/admin/tabs/ScheduleTab'
 import LogoTab from '@/components/admin/tabs/LogoTab'
 import AnnouncementTab from '@/components/admin/tabs/AnnouncementTab'
 
 const TABS = [
-  { id: 'timer',        label: 'ไทม์เมอร์',       icon: Timer },
   { id: 'event',        label: 'ข้อมูลงาน',        icon: Calendar },
   { id: 'schedule',     label: 'ตารางกิจกรรม',    icon: Settings },
   { id: 'logos',        label: 'โลโก้',            icon: Image },
@@ -21,7 +19,7 @@ const TABS = [
 ]
 
 export default function AdminPage() {
-  const [tab, setTab] = useState('timer')
+  const [tab, setTab] = useState('event')
   const [origin, setOrigin] = useState('')
   const router = useRouter()
 
@@ -85,11 +83,6 @@ export default function AdminPage() {
             <Monitor className="w-3.5 h-3.5" /> จอแสดงผล
             <ExternalLink className="w-3 h-3 ml-auto" />
           </Link>
-          <Link href="/viewer" target="_blank"
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-gray-500 hover:bg-gray-50 hover:text-gray-700 transition-colors">
-            <Smartphone className="w-3.5 h-3.5" /> ผู้เข้าร่วม
-            <ExternalLink className="w-3 h-3 ml-auto" />
-          </Link>
           <button onClick={logout}
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors">
             <LogOut className="w-3.5 h-3.5" /> ออกจากระบบ
@@ -113,53 +106,40 @@ export default function AdminPage() {
                 <Monitor className="w-3.5 h-3.5" /> จอแสดงผล
               </button>
             </Link>
-            <Link href="/viewer" target="_blank">
-              <button className="flex items-center gap-1.5 px-3 py-2 text-xs border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">
-                <Smartphone className="w-3.5 h-3.5" /> ผู้เข้าร่วม
-              </button>
-            </Link>
           </div>
         </div>
 
         {/* Tab content */}
         <div className="p-6">
-          {tab === 'timer'        && <TimerTab />}
           {tab === 'event'        && <EventTab />}
           {tab === 'schedule'     && <ScheduleTab />}
           {tab === 'logos'        && <LogoTab />}
           {tab === 'announcement' && <AnnouncementTab />}
           {tab === 'qr'           && (
-            <div className="max-w-2xl space-y-6">
-              <div className="grid grid-cols-2 gap-5">
-                {[
-                  { label: 'จอแสดงผลหลัก (Projector)', url: origin, icon: Monitor, color: '#0A1628' },
-                  { label: 'ผู้เข้าร่วม (Mobile)', url: `${origin}/viewer`, icon: Smartphone, color: '#7B5AA6' },
-                ].map(item => (
-                  <div key={item.label} className="bg-white rounded-2xl shadow-sm p-5 text-center">
-                    <div className="flex items-center justify-center gap-2 mb-4">
-                      <item.icon className="w-4 h-4" style={{ color: item.color }} />
-                      <p className="text-sm font-semibold text-gray-900">{item.label}</p>
-                    </div>
-                    <div className="flex justify-center mb-4">
-                      <div className="p-3 bg-white rounded-xl shadow-sm border border-gray-100">
-                        <QRCodeSVG value={item.url} size={140} fgColor={item.color} level="M" />
-                      </div>
-                    </div>
-                    <p className="text-xs text-gray-400 break-all bg-gray-50 rounded-lg p-2">{item.url}</p>
-                    <Link href={item.url} target="_blank">
-                      <button className="mt-3 w-full flex items-center justify-center gap-1.5 py-2 text-xs border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
-                        <ExternalLink className="w-3 h-3" /> เปิดหน้าต่างใหม่
-                      </button>
-                    </Link>
+            <div className="max-w-sm space-y-5">
+              <div className="bg-white rounded-2xl shadow-sm p-6 text-center">
+                <div className="flex items-center justify-center gap-2 mb-4">
+                  <Monitor className="w-4 h-4" style={{ color: '#1E3A8A' }} />
+                  <p className="text-sm font-semibold text-gray-900">จอแสดงผลหลัก</p>
+                </div>
+                <div className="flex justify-center mb-4">
+                  <div className="p-3 bg-white rounded-xl shadow-sm border border-gray-100">
+                    <QRCodeSVG value={origin} size={180} fgColor="#1E3A8A" level="M" />
                   </div>
-                ))}
+                </div>
+                <p className="text-xs text-gray-400 break-all bg-gray-50 rounded-lg p-2">{origin}</p>
+                <Link href="/" target="_blank">
+                  <button className="mt-3 w-full flex items-center justify-center gap-1.5 py-2 text-xs border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
+                    <ExternalLink className="w-3 h-3" /> เปิดหน้าต่างใหม่
+                  </button>
+                </Link>
               </div>
               <div className="bg-blue-50 rounded-2xl p-4">
                 <p className="text-sm font-medium text-blue-900 mb-1">วิธีใช้งาน</p>
                 <ul className="text-xs text-blue-700 space-y-1 list-disc list-inside">
-                  <li>แสกน QR <strong>จอแสดงผลหลัก</strong> บนโปรเจคเตอร์หรือจอ TV</li>
-                  <li>แสกน QR <strong>ผู้เข้าร่วม</strong> สำหรับผู้เข้าร่วมสแกนด้วยมือถือ</li>
-                  <li>ทุกหน้าอัปเดตอัตโนมัติทุก 2 วินาที</li>
+                  <li>แสกน QR เพื่อเปิดจอแสดงผลบนโปรเจคเตอร์หรือจอ TV</li>
+                  <li>ผู้เข้าร่วมสแกน QR เดียวกันเพื่อดูไทม์เมอร์บนมือถือ</li>
+                  <li>หน้าจออัปเดตอัตโนมัติทุก 2 วินาที</li>
                 </ul>
               </div>
             </div>

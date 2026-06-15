@@ -57,6 +57,7 @@ export default function DisplayPage() {
   const [state, setState]     = useState<StateResponse | null>(null)
   const [remaining, setRemaining] = useState(0)
   const [clock, setClock]     = useState({ timeStr: '--:--:--', dateStr: '' })
+  const [customMin, setCustomMin] = useState(5)
   const stateRef = useRef<StateResponse | null>(null)
 
   /* clock */
@@ -91,6 +92,16 @@ export default function DisplayPage() {
     }, 1000)
     return () => clearInterval(id)
   }, [state?.timer.status, state?.timer.startTime])
+
+  /* timer API helper */
+  const timerAPI = useCallback(async (body: Record<string, unknown>) => {
+    await fetch('/api/timer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    await fetchState()
+  }, [fetchState])
 
   /* derived */
   const s          = state
@@ -251,12 +262,92 @@ export default function DisplayPage() {
                 }}
               />
             </div>
-            <p className="text-right mt-1 text-blue-400
-                          text-xs sm:text-xs lg:text-sm">
+            <p className="text-right mt-1 text-blue-400 text-xs sm:text-xs lg:text-sm">
               {Math.round(pct)}%
             </p>
           </div>
         )}
+
+        {/* ── CONTROLS ─────────────────────────────────── */}
+        <div className="mt-4 sm:mt-5 lg:mt-6 space-y-2 sm:space-y-3">
+
+          {/* Preset buttons */}
+          <div className="flex gap-2 sm:gap-3">
+            {[5, 10, 15].map(min => (
+              <button
+                key={min}
+                onClick={() => timerAPI({ action: 'set', duration: min * 60 })}
+                className="flex-1 font-bold rounded-full py-2 sm:py-2.5 text-white transition-opacity hover:opacity-80 active:opacity-60
+                           text-xs sm:text-sm lg:text-base"
+                style={{ background: '#1E3A8A' }}
+              >
+                {min} นาที
+              </button>
+            ))}
+          </div>
+
+          {/* Custom minutes input + set button */}
+          <div className="flex gap-2">
+            <input
+              type="number"
+              min={1}
+              max={240}
+              value={customMin}
+              onChange={e => setCustomMin(Number(e.target.value))}
+              className="flex-1 rounded-full border border-gray-200 bg-white text-center font-semibold text-gray-700 outline-none focus:border-blue-300
+                         text-sm sm:text-base
+                         py-2 sm:py-2.5 px-4"
+            />
+            <button
+              onClick={() => timerAPI({ action: 'set', duration: customMin * 60 })}
+              className="rounded-full px-4 sm:px-6 py-2 sm:py-2.5 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                         text-sm sm:text-base flex-shrink-0"
+              style={{ background: '#F37321' }}
+            >
+              ตั้งเวลา
+            </button>
+          </div>
+
+          {/* Start / Pause / Resume  +  Reset */}
+          <div className="flex gap-2 sm:gap-3">
+            {status === 'running' ? (
+              <button
+                onClick={() => timerAPI({ action: 'pause' })}
+                className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                           text-sm sm:text-base lg:text-lg"
+                style={{ background: '#D97706' }}
+              >
+                หยุด
+              </button>
+            ) : status === 'paused' ? (
+              <button
+                onClick={() => timerAPI({ action: 'resume' })}
+                className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                           text-sm sm:text-base lg:text-lg"
+                style={{ background: '#16A34A' }}
+              >
+                ต่อ
+              </button>
+            ) : (
+              <button
+                onClick={() => timerAPI({ action: 'start' })}
+                className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                           text-sm sm:text-base lg:text-lg"
+                style={{ background: '#16A34A' }}
+              >
+                เริ่ม
+              </button>
+            )}
+            <button
+              onClick={() => timerAPI({ action: 'reset' })}
+              className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                         text-sm sm:text-base lg:text-lg"
+              style={{ background: '#6B7280' }}
+            >
+              รีเซ็ต
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* ══ SCHEDULE ═════════════════════════════════════ */}
