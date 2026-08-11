@@ -3,9 +3,11 @@ import type { TimerData } from './types'
 export function getRemaining(timer: TimerData): number {
   if (timer.status === 'idle') return timer.duration
   if (timer.status === 'finished') return 0
-  const start = new Date(timer.startTime!).getTime()
+  const start = timer.startTime ? new Date(timer.startTime).getTime() : Number.NaN
+  if (!Number.isFinite(start)) return Math.max(0, timer.duration)
   if (timer.status === 'paused') {
-    const paused = new Date(timer.pausedAt!).getTime()
+    const paused = timer.pausedAt ? new Date(timer.pausedAt).getTime() : Number.NaN
+    if (!Number.isFinite(paused)) return Math.max(0, timer.duration)
     return Math.max(0, timer.duration - Math.floor((paused - start) / 1000))
   }
   return Math.max(0, timer.duration - Math.floor((Date.now() - start) / 1000))

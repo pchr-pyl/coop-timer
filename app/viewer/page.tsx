@@ -2,19 +2,10 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import type { StateResponse, TimerData } from '@/lib/types'
+import type { StateResponse } from '@/lib/types'
+import { getRemaining } from '@/lib/timer'
 import AnnouncementOverlay from '@/components/display/AnnouncementOverlay'
 import StatusBadge from '@/components/display/StatusBadge'
-
-function getClientRemaining(timer: TimerData): number {
-  if (timer.status === 'idle') return timer.duration
-  if (timer.status === 'finished') return 0
-  const start = new Date(timer.startTime!).getTime()
-  if (timer.status === 'paused') {
-    return Math.max(0, timer.duration - Math.floor((new Date(timer.pausedAt!).getTime() - start) / 1000))
-  }
-  return Math.max(0, timer.duration - Math.floor((Date.now() - start) / 1000))
-}
 
 function fmt(s: number) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60
@@ -27,29 +18,40 @@ export default function ViewerPage() {
   const stateRef = useRef<StateResponse | null>(null)
   const [origin, setOrigin] = useState('')
 
-  useEffect(() => { setOrigin(window.location.origin) }, [])
+  useEffect(() => {
+    const id = window.setTimeout(() => setOrigin(window.location.origin), 0)
+    return () => window.clearTimeout(id)
+  }, [])
 
   const fetchState = useCallback(async () => {
     try {
-      const data: StateResponse = await fetch('/api/state', { cache: 'no-store' }).then(r => r.json())
+      const response = await fetch('/api/state', { cache: 'no-store' })
+      if (!response.ok) throw new Error('Unable to refresh event state')
+      const data: StateResponse = await response.json()
       setState(data)
       stateRef.current = data
-      setRemaining(getClientRemaining(data.timer))
+      setRemaining(getRemaining(data.timer))
     } catch {}
   }, [])
 
   useEffect(() => {
-    fetchState()
-    const id = setInterval(fetchState, 2000)
-    return () => clearInterval(id)
+    const initialFetch = window.setTimeout(fetchState, 0)
+    const id = setInterval(fetchState, 5000)
+    return () => {
+      window.clearTimeout(initialFetch)
+      clearInterval(id)
+    }
   }, [fetchState])
 
   useEffect(() => {
     if (state?.timer.status !== 'running') return
-    const id = setInterval(() => {
-      if (stateRef.current) setRemaining(getClientRemaining(stateRef.current.timer))
-    }, 1000)
-    return () => clearInterval(id)
+    let timeout: ReturnType<typeof setTimeout>
+    const tick = () => {
+      if (stateRef.current) setRemaining(getRemaining(stateRef.current.timer))
+      timeout = setTimeout(tick, 1_000 - (Date.now() % 1_000) + 15)
+    }
+    tick()
+    return () => clearTimeout(timeout)
   }, [state?.timer.status, state?.timer.startTime])
 
   const s = state

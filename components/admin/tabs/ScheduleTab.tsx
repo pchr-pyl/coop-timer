@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Plus, Trash2, GripVertical, Play, Save } from 'lucide-react'
 import type { Session } from '@/lib/types'
 
-const newSession = (order: number): Session => ({
+const newSession = (): Session => ({
   id: `s_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
   name: '',
   startTime: '09:00',
@@ -18,7 +18,7 @@ export default function ScheduleTab() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
-  const [draft, setDraft] = useState<Session>(newSession(0))
+  const [draft, setDraft] = useState<Session>(newSession())
   const dragIdx = useRef<number | null>(null)
 
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function ScheduleTab() {
     const updated = [...sessions, draft]
     setSessions(updated)
     save(updated)
-    setDraft(newSession(updated.length))
+    setDraft(newSession())
     setAddOpen(false)
   }
 
@@ -82,9 +82,9 @@ export default function ScheduleTab() {
               <Save className="w-3.5 h-3.5" /> {saving ? 'กำลังบันทึก...' : saved ? '✓ บันทึกแล้ว' : 'บันทึก'}
             </button>
           )}
-          <button onClick={() => { setDraft(newSession(sessions.length)); setAddOpen(true) }}
+          <button onClick={() => { setDraft(newSession()); setAddOpen(true) }}
             className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-xl text-white font-medium"
-            style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+            style={{ background: '#123B5D' }}>
             <Plus className="w-4 h-4" /> เพิ่มกิจกรรม
           </button>
         </div>
@@ -177,7 +177,7 @@ export default function ScheduleTab() {
                 <button onClick={addSession}
                   disabled={!draft.name.trim()}
                   className="flex-1 py-2.5 rounded-xl text-white font-semibold text-sm disabled:opacity-50"
-                  style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+                  style={{ background: '#123B5D' }}>
                   เพิ่ม
                 </button>
                 <button onClick={() => setAddOpen(false)}

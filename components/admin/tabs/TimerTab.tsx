@@ -1,24 +1,15 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Play, Pause, Square, RotateCcw, Plus, Minus } from 'lucide-react'
+import { Play, Pause, Square, RotateCcw } from 'lucide-react'
 import type { TimerData } from '@/lib/types'
+import { getRemaining } from '@/lib/timer'
 
 const QUICK = [
   { label: '5 นาที', s: 300 }, { label: '10 นาที', s: 600 }, { label: '15 นาที', s: 900 },
   { label: '20 นาที', s: 1200 }, { label: '30 นาที', s: 1800 }, { label: '45 นาที', s: 2700 },
   { label: '60 นาที', s: 3600 }, { label: '90 นาที', s: 5400 }, { label: '120 นาที', s: 7200 },
 ]
-
-function getClientRemaining(timer: TimerData): number {
-  if (timer.status === 'idle') return timer.duration
-  if (timer.status === 'finished') return 0
-  const start = new Date(timer.startTime!).getTime()
-  if (timer.status === 'paused') {
-    return Math.max(0, timer.duration - Math.floor((new Date(timer.pausedAt!).getTime() - start) / 1000))
-  }
-  return Math.max(0, timer.duration - Math.floor((Date.now() - start) / 1000))
-}
 
 function fmt(s: number) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60
@@ -39,23 +30,27 @@ export default function TimerTab() {
     const data = await fetch('/api/timer', { cache: 'no-store' }).then(r => r.json())
     setTimer(data)
     timerDataRef.current = data
-    setRemaining(getClientRemaining(data))
+    setRemaining(getRemaining(data))
   }, [])
 
   useEffect(() => {
-    fetchTimer()
-    const id = setInterval(fetchTimer, 2000)
-    return () => clearInterval(id)
+    const initialFetch = window.setTimeout(fetchTimer, 0)
+    const id = setInterval(fetchTimer, 5000)
+    return () => {
+      window.clearTimeout(initialFetch)
+      clearInterval(id)
+    }
   }, [fetchTimer])
 
   useEffect(() => {
-    if (timerRef.current) clearInterval(timerRef.current)
     if (timer?.status === 'running') {
-      timerRef.current = setInterval(() => {
-        if (timerDataRef.current) setRemaining(getClientRemaining(timerDataRef.current))
-      }, 1000)
+      const tick = () => {
+        if (timerDataRef.current) setRemaining(getRemaining(timerDataRef.current))
+        timerRef.current = setTimeout(tick, 1_000 - (Date.now() % 1_000) + 15)
+      }
+      tick()
     }
-    return () => { if (timerRef.current) clearInterval(timerRef.current) }
+    return () => { if (timerRef.current) clearTimeout(timerRef.current) }
   }, [timer?.status, timer?.startTime])
 
   const api = async (action: string, extra?: object) => {
@@ -104,7 +99,7 @@ export default function TimerTab() {
             <div className="mt-4">
               <div className="h-2.5 rounded-full overflow-hidden bg-gray-100">
                 <div className="h-full rounded-full transition-all duration-1000"
-                  style={{ width: `${pct}%`, background: 'linear-gradient(to right, #F37321, #7B5AA6)' }} />
+                  style={{ width: `${pct}%`, background: '#123B5D' }} />
               </div>
               <p className="text-xs text-gray-400 mt-1">{Math.round(pct)}% เสร็จสิ้น</p>
             </div>
@@ -203,7 +198,7 @@ export default function TimerTab() {
                 if (total > 0) api('start', { duration: total, label })
               }}
               className="w-full py-2.5 rounded-xl text-white font-semibold text-sm"
-              style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+              style={{ background: '#123B5D' }}>
               <Play className="w-4 h-4 inline mr-2 fill-white" />
               เริ่มนับ
             </button>

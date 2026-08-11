@@ -24,13 +24,11 @@ export default function AdminPage() {
   const router = useRouter()
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (sessionStorage.getItem('wu_admin') !== '1') {
-        router.replace('/admin/login')
-        return
-      }
-      setOrigin(window.location.origin)
-    }
+    const id = window.setTimeout(() => {
+      if (sessionStorage.getItem('wu_admin') !== '1') router.replace('/admin/login')
+      else setOrigin(window.location.origin)
+    }, 0)
+    return () => window.clearTimeout(id)
   }, [router])
 
   const logout = () => {
@@ -48,7 +46,7 @@ export default function AdminPage() {
         <div className="p-5 border-b border-gray-100">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl flex items-center justify-center"
-              style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+              style={{ background: '#123B5D' }}>
               <Timer className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -69,7 +67,7 @@ export default function AdminPage() {
                   ? 'text-white'
                   : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
               }`}
-              style={tab === t.id ? { background: 'linear-gradient(135deg, #F37321, #7B5AA6)' } : {}}>
+              style={tab === t.id ? { background: '#123B5D' } : {}}>
               <t.icon className="w-4 h-4 flex-shrink-0" />
               {t.label}
             </button>

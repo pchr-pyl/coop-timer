@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server'
-import { readState } from '@/lib/store'
+import { readState, updateTimer } from '@/lib/store'
 import { getRemaining } from '@/lib/timer'
 import type { StateResponse } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 
-export function GET() {
-  const state = readState()
+export async function GET() {
+  const state = await readState()
   const remaining = getRemaining(state.timer)
 
   // auto-finish if running and time is up
   if (state.timer.status === 'running' && remaining === 0) {
-    state.timer.status = 'finished'
+    await updateTimer({ status: 'finished' })
   }
 
   const activeIdx = state.schedule.findIndex(s => s.isActive)
