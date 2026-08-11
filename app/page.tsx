@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import type { StateResponse } from '@/lib/types'
+import { getRemaining } from '@/lib/timer'
 
 function fmt(s: number) {
   const h = Math.floor(s / 3600)
@@ -51,16 +52,21 @@ export default function DisplayPage() {
 
   /* clock */
   useEffect(() => {
-    const tick = () => setClock(formatClock(new Date()))
+    let timeout: ReturnType<typeof setTimeout>
+    const tick = () => {
+      setClock(formatClock(new Date()))
+      timeout = setTimeout(tick, 1_000 - (Date.now() % 1_000) + 15)
+    }
     tick()
-    const id = setInterval(tick, 1000)
-    return () => clearInterval(id)
+    return () => clearTimeout(timeout)
   }, [])
 
   /* poll state */
   const fetchState = useCallback(async () => {
     try {
-      const data: StateResponse = await fetch('/api/state', { cache: 'no-store' }).then(r => r.json())
+      const response = await fetch('/api/state', { cache: 'no-store' })
+      if (!response.ok) throw new Error('Unable to refresh event state')
+      const data: StateResponse = await response.json()
       setState(data)
       stateRef.current = data
       setRemaining(data.timer.remaining)
@@ -68,18 +74,24 @@ export default function DisplayPage() {
   }, [])
 
   useEffect(() => {
-    fetchState()
-    const id = setInterval(fetchState, 2000)
-    return () => clearInterval(id)
+    const initialFetch = window.setTimeout(fetchState, 0)
+    const id = setInterval(fetchState, 5000)
+    return () => {
+      window.clearTimeout(initialFetch)
+      clearInterval(id)
+    }
   }, [fetchState])
 
   /* local 1-second tick — just -1 per tick; poll every 2s corrects drift */
   useEffect(() => {
     if (state?.timer.status !== 'running') return
-    const id = setInterval(() => {
-      setRemaining(prev => Math.max(0, prev - 1))
-    }, 1000)
-    return () => clearInterval(id)
+    let timeout: ReturnType<typeof setTimeout>
+    const tick = () => {
+      if (stateRef.current) setRemaining(getRemaining(stateRef.current.timer))
+      timeout = setTimeout(tick, 1_000 - (Date.now() % 1_000) + 15)
+    }
+    tick()
+    return () => clearTimeout(timeout)
   }, [state?.timer.status, state?.timer.startTime])
 
   /* timer API helper */
@@ -95,8 +107,8 @@ export default function DisplayPage() {
   /* derived */
   const s          = state
   const status     = s?.timer.status ?? 'idle'
-  const isFinished = status === 'finished'
-  const isRunning  = status === 'running'
+  const isFinished = status === 'finished' || (status === 'running' && remaining === 0)
+  const isRunning  = status === 'running' && remaining > 0
   const isPaused   = status === 'paused'
   const pct        = s && s.timer.duration > 0
     ? Math.max(0, Math.min(100, ((s.timer.duration - remaining) / s.timer.duration) * 100))
@@ -258,7 +270,7 @@ export default function DisplayPage() {
         )}
 
         {/* ── CONTROLS ─────────────────────────────────── */}
-        <div className="mt-4 sm:mt-5 lg:mt-6 space-y-2 sm:space-y-3">
+        <div className="hidden" aria-hidden="true">
 
           {/* Preset buttons */}
           <div className="flex gap-2 sm:gap-3">

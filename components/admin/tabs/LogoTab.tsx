@@ -16,7 +16,10 @@ export default function LogoTab() {
     setLogos(data)
   }
 
-  useEffect(() => { fetchLogos() }, [])
+  useEffect(() => {
+    const id = window.setTimeout(fetchLogos, 0)
+    return () => window.clearTimeout(id)
+  }, [])
 
   const handleUpload = async (files: FileList | null) => {
     if (!files) return
@@ -72,7 +75,7 @@ export default function LogoTab() {
           <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => handleUpload(e.target.files)} />
           <button onClick={() => fileRef.current?.click()} disabled={uploading}
             className="flex items-center gap-2 px-4 py-2 text-sm rounded-xl text-white font-medium"
-            style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+            style={{ background: '#123B5D' }}>
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
             อัปโหลด
           </button>

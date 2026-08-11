@@ -23,7 +23,10 @@ export default function AnnouncementTab() {
     setActive(data)
   }
 
-  useEffect(() => { fetchAnnouncement() }, [])
+  useEffect(() => {
+    const id = window.setTimeout(fetchAnnouncement, 0)
+    return () => window.clearTimeout(id)
+  }, [])
 
   const send = async (msg: string, t?: 'banner' | 'fullscreen') => {
     if (!msg.trim()) return
@@ -88,7 +91,7 @@ export default function AnnouncementTab() {
               onClick={() => send(message)}
               disabled={!message.trim()}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-semibold text-sm flex-1 disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+              style={{ background: '#123B5D' }}>
               <Send className="w-4 h-4" /> ส่งประกาศ
             </button>
             {active && (

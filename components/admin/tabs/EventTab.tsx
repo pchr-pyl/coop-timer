@@ -58,7 +58,7 @@ export default function EventTab() {
         <div className="mt-6">
           <button type="submit"
             className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-white font-semibold text-sm"
-            style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}
+            style={{ background: '#123B5D' }}
             disabled={saving}>
             {saving
               ? <Loader2 className="w-4 h-4 animate-spin" />

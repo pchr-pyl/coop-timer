@@ -12,7 +12,10 @@ export default function LoginPage() {
   const router = useRouter()
 
   useEffect(() => {
-    if (sessionStorage.getItem('wu_admin') === '1') router.replace('/admin')
+    const id = window.setTimeout(() => {
+      if (sessionStorage.getItem('wu_admin') === '1') router.replace('/admin')
+    }, 0)
+    return () => window.clearTimeout(id)
   }, [router])
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -30,12 +33,12 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4"
-      style={{ background: 'linear-gradient(135deg, #0A1628 0%, #1a0533 100%)' }}>
+      style={{ background: '#0A1628' }}>
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex w-16 h-16 rounded-2xl items-center justify-center mb-4 shadow-lg"
-            style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+            style={{ background: '#123B5D' }}>
             <Lock className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white">Event Timer Admin</h1>
@@ -68,7 +71,7 @@ export default function LoginPage() {
             <button
               type="submit"
               className="w-full py-3 rounded-xl text-white font-semibold transition-opacity hover:opacity-90"
-              style={{ background: 'linear-gradient(135deg, #F37321, #7B5AA6)' }}>
+              style={{ background: '#123B5D' }}>
               เข้าสู่ระบบ
             </button>
           </div>

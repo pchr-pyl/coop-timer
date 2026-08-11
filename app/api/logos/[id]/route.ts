@@ -3,10 +3,9 @@ import { getLogos, setLogos } from '@/lib/store'
 
 export const dynamic = 'force-dynamic'
 
-export function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return params.then(({ id }) => {
-    const logos = getLogos().filter(l => l.id !== id)
-    setLogos(logos.map((l, i) => ({ ...l, order: i })))
-    return NextResponse.json({ ok: true })
-  })
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const logos = (await getLogos()).filter(l => l.id !== id)
+  await setLogos(logos.map((l, i) => ({ ...l, order: i })))
+  return NextResponse.json({ ok: true })
 }

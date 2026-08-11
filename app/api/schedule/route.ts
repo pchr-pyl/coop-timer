@@ -4,12 +4,12 @@ import type { Session } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
 
-export function GET() {
-  return NextResponse.json(readState().schedule)
+export async function GET() {
+  return NextResponse.json((await readState()).schedule)
 }
 
 export async function PUT(req: NextRequest) {
   const sessions: Session[] = await req.json()
-  setSchedule(sessions)
+  await setSchedule(sessions)
   return NextResponse.json({ ok: true })
 }
