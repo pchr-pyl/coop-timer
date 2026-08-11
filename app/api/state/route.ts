@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { readState, updateTimer } from '@/lib/store'
+import { getLogosRevision, mutateTimer, readState } from '@/lib/store'
 import { getRemaining } from '@/lib/timer'
 import type { StateResponse } from '@/lib/types'
 
@@ -7,11 +7,13 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   const state = await readState()
-  const remaining = getRemaining(state.timer)
+  let timer = state.timer
+  let remaining = getRemaining(timer)
 
   // auto-finish if running and time is up
-  if (state.timer.status === 'running' && remaining === 0) {
-    await updateTimer({ status: 'finished' })
+  if (timer.status === 'running' && remaining === 0) {
+    timer = await mutateTimer(() => ({ status: 'finished' }))
+    remaining = 0
   }
 
   const schedule = state.schedule.filter(session => !session.isArchived)
@@ -23,10 +25,11 @@ export async function GET() {
 
   const response: StateResponse = {
     event: state.event,
-    timer: { ...state.timer, remaining },
+    timer: { ...timer, remaining },
     schedule,
     announcement: state.announcement,
-    logos: state.logos,
+    logos: [],
+    logosRevision: await getLogosRevision(),
     currentSession,
     nextSession,
   }

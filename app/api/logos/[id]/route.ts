@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getLogos, setLogos } from '@/lib/store'
+import { deleteLogo, setLogoArchived } from '@/lib/store'
 
 export const dynamic = 'force-dynamic'
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const logos = await getLogos()
   if (req.nextUrl.searchParams.get('permanent') === 'true') {
-    await setLogos(logos.filter(logo => logo.id !== id))
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: await deleteLogo(id) })
   }
-  await setLogos(logos.map(logo => logo.id === id ? { ...logo, isArchived: true } : logo))
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: await setLogoArchived(id, true) })
+}
+
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const { isArchived } = await req.json()
+  if (typeof isArchived !== 'boolean') return NextResponse.json({ error: 'Invalid archive state' }, { status: 400 })
+  return NextResponse.json({ ok: await setLogoArchived(id, isArchived) })
 }

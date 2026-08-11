@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getLogos, setLogos } from '@/lib/store'
+import { addLogo, getLogos, setLogos } from '@/lib/store'
 import type { Logo } from '@/lib/types'
 
 export const dynamic = 'force-dynamic'
@@ -9,16 +9,16 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { data, name } = await req.json()
-  const logos = await getLogos()
-  const newLogo: Logo = {
-    id: `logo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    data,
-    name,
-    order: logos.length,
+  try {
+    const { data, name } = await req.json()
+    if (typeof data !== 'string' || !data.startsWith('data:image/') || data.length > 900_000) {
+      return NextResponse.json({ error: 'ไฟล์ภาพไม่ถูกต้องหรือมีขนาดใหญ่เกินไป' }, { status: 400 })
+    }
+    const newLogo = await addLogo(data, typeof name === 'string' ? name.slice(0, 120) : 'โลโก้')
+    return NextResponse.json(newLogo)
+  } catch {
+    return NextResponse.json({ error: 'ไม่สามารถบันทึกโลโก้ได้ กรุณาลองใหม่' }, { status: 500 })
   }
-  await setLogos([...logos, newLogo])
-  return NextResponse.json(newLogo)
 }
 
 export async function PUT(req: NextRequest) {

@@ -5,9 +5,48 @@ import Image from 'next/image'
 import { Upload, Archive, RotateCcw, GripVertical, Loader2, Trash2 } from 'lucide-react'
 import type { Logo } from '@/lib/types'
 
+const MAX_LOGO_DATA_LENGTH = 900_000
+
+async function readLogoFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('กรุณาเลือกไฟล์ภาพ PNG, JPG, WEBP หรือ SVG')
+
+  if (file.type === 'image/svg+xml') {
+    if (file.size > 500_000) throw new Error('ไฟล์ SVG มีขนาดใหญ่เกินไป กรุณาใช้ไฟล์ไม่เกิน 500 KB')
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result as string)
+      reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ SVG ได้'))
+      reader.readAsDataURL(file)
+    })
+  }
+
+  const source = URL.createObjectURL(file)
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new window.Image()
+      element.onload = () => resolve(element)
+      element.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ภาพได้'))
+      element.src = source
+    })
+    const scale = Math.min(1, 1000 / image.naturalWidth, 250 / image.naturalHeight)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('เบราว์เซอร์ไม่รองรับการเตรียมไฟล์ภาพ')
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const data = canvas.toDataURL('image/webp', 0.9)
+    if (data.length > MAX_LOGO_DATA_LENGTH) throw new Error('ไฟล์ยังมีขนาดใหญ่เกินไป กรุณาลดรายละเอียดภาพหรือใช้ SVG')
+    return data
+  } finally {
+    URL.revokeObjectURL(source)
+  }
+}
+
 export default function LogoTab() {
   const [logos, setLogos] = useState<Logo[]>([])
   const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const dragIdx = useRef<number | null>(null)
   const activeLogos = logos.filter(logo => !logo.isArchived)
@@ -29,42 +68,50 @@ export default function LogoTab() {
   }, [])
 
   const handleUpload = async (files: FileList | null) => {
-    if (!files) return
+    if (!files || uploading) return
+    setUploadError('')
     setUploading(true)
-    for (const file of Array.from(files)) {
-      const data = await new Promise<string>((resolve) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(reader.result as string)
-        reader.readAsDataURL(file)
-      })
-      await fetch('/api/logos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data, name: file.name.replace(/\.[^.]+$/, '') }),
-      })
+    try {
+      for (const file of Array.from(files)) {
+        const data = await readLogoFile(file)
+        const response = await fetch('/api/logos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data, name: file.name.replace(/\.[^.]+$/, '') }),
+        })
+        if (!response.ok) {
+          const result = await response.json().catch(() => null)
+          throw new Error(result?.error || 'บันทึกโลโก้ไม่สำเร็จ กรุณาลองใหม่')
+        }
+        const savedLogo = await response.json() as Logo
+        setLogos(current => [...current, savedLogo])
+      }
+      notifyDisplay()
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'อัปโหลดโลโก้ไม่สำเร็จ กรุณาลองใหม่')
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
     }
-    setUploading(false)
-    notifyDisplay()
-    fetchLogos()
-    if (fileRef.current) fileRef.current.value = ''
   }
 
   const setArchived = async (id: string, isArchived: boolean) => {
-    const updated = logos.map(logo => logo.id === id ? { ...logo, isArchived } : logo)
-    await fetch('/api/logos', {
-      method: 'PUT',
+    const response = await fetch(`/api/logos/${id}`, {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
+      body: JSON.stringify({ isArchived }),
     })
+    if (!response.ok) return
+    setLogos(current => current.map(logo => logo.id === id ? { ...logo, isArchived } : logo))
     notifyDisplay()
-    fetchLogos()
   }
 
   const deletePermanently = async (logo: Logo) => {
     if (!window.confirm(`ลบโลโก้ “${logo.name}” ถาวรใช่หรือไม่? การดำเนินการนี้ไม่สามารถกู้คืนได้`)) return
-    await fetch(`/api/logos/${logo.id}?permanent=true`, { method: 'DELETE' })
+    const response = await fetch(`/api/logos/${logo.id}?permanent=true`, { method: 'DELETE' })
+    if (!response.ok) return
+    setLogos(current => current.filter(item => item.id !== logo.id))
     notifyDisplay()
-    fetchLogos()
   }
 
   const reorder = async (newOrder: Logo[]) => {
@@ -98,12 +145,12 @@ export default function LogoTab() {
           <p className="text-xs text-gray-500 mt-1">ขนาดแนะนำ 1000 × 250 พิกเซล · SVG คมชัดที่สุด</p>
         </div>
         <div>
-          <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => handleUpload(e.target.files)} />
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" multiple className="hidden" onChange={e => handleUpload(e.target.files)} />
           <button onClick={() => fileRef.current?.click()} disabled={uploading}
             className="flex items-center gap-2 px-4 py-2 text-sm rounded-xl text-white font-medium"
             style={{ background: '#123B5D' }}>
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-            อัปโหลด
+            {uploading ? 'กำลังอัปโหลด...' : 'อัปโหลด'}
           </button>
         </div>
       </div>
@@ -118,6 +165,9 @@ export default function LogoTab() {
         <p className="text-sm text-gray-500">ลากไฟล์มาวางที่นี่ หรือคลิกเพื่อเลือก</p>
         <p className="text-xs text-gray-400 mt-1">ขนาดแนะนำ 1000 × 250 พิกเซล · รองรับ PNG, SVG, JPG · SVG คมชัดที่สุด · แนะนำพื้นหลังโปร่งใส</p>
       </div>
+      {uploadError && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{uploadError}</p>
+      )}
 
       {activeLogos.length === 0 ? (
         <p className="text-center text-gray-400 text-sm py-4">ยังไม่มีโลโก้</p>

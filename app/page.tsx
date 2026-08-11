@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
-import type { StateResponse, TimerData } from '@/lib/types'
+import type { Logo, StateResponse, TimerData } from '@/lib/types'
 import { getRemaining } from '@/lib/timer'
 
 function fmt(s: number) {
@@ -84,6 +84,7 @@ const DEFAULT_LOGOS = [
 ══════════════════════════════════════════════════════ */
 export default function DisplayPage() {
   const [state, setState]       = useState<StateResponse | null>(null)
+  const [displayLogos, setDisplayLogos] = useState<Logo[] | null>(null)
   const [remaining, setRemaining] = useState(0)
   const [clock, setClock]       = useState({ timeStr: '--:--:--', dateStr: '' })
   const [customMin, setCustomMin] = useState(5)
@@ -114,6 +115,13 @@ export default function DisplayPage() {
     } catch {}
   }, [])
 
+  const fetchDisplayLogos = useCallback(async () => {
+    try {
+      const response = await fetch('/api/display-logos', { cache: 'no-store' })
+      if (response.ok) setDisplayLogos(await response.json())
+    } catch {}
+  }, [])
+
   useEffect(() => {
     const initialFetch = window.setTimeout(fetchState, 0)
     const id = setInterval(fetchState, 5000)
@@ -122,6 +130,12 @@ export default function DisplayPage() {
       clearInterval(id)
     }
   }, [fetchState])
+
+  useEffect(() => {
+    if (state?.logosRevision === undefined) return
+    const id = window.setTimeout(() => { void fetchDisplayLogos() }, 0)
+    return () => window.clearTimeout(id)
+  }, [state?.logosRevision, fetchDisplayLogos])
 
   useEffect(() => {
     const refresh = () => { void fetchState() }
@@ -192,10 +206,11 @@ export default function DisplayPage() {
     ? Math.max(0, Math.min(100, ((s.timer.duration - remaining) / s.timer.duration) * 100))
     : 0
   const timerColor = isFinished ? '#DC2626' : isPaused ? '#D97706' : status === 'running' ? '#1E3A8A' : '#94A3B8'
-  const activeLogos = s?.logos?.filter(logo => !logo.isArchived) ?? []
-  const logos      = activeLogos.length
-    ? activeLogos.map(l => ({ src: l.data, alt: l.name, scale: 1.25 }))
-    : s ? DEFAULT_LOGOS.map(logo => ({ ...logo, scale: 1 })) : []
+  const logos = displayLogos === null
+    ? []
+    : displayLogos.length
+      ? displayLogos.map(logo => ({ src: logo.data, alt: logo.name, scale: 1.25 }))
+      : DEFAULT_LOGOS.map(logo => ({ ...logo, scale: 1 }))
 
   /* ════════════════════════════════════════════════════
      RENDER
@@ -254,6 +269,12 @@ export default function DisplayPage() {
           <p className="text-gray-600"
              style={{ fontSize: 'clamp(0.75rem, 1vw, 1rem)', lineHeight: 1.3 }}>
             {s.event.venue}
+          </p>
+        )}
+        {s?.event.organizer && (
+          <p className="mt-1 text-gray-400"
+             style={{ fontSize: 'clamp(0.68rem, 0.9vw, 0.85rem)', lineHeight: 1.3 }}>
+            ผู้จัดงาน: {s.event.organizer}
           </p>
         )}
       </div>
@@ -440,6 +461,13 @@ export default function DisplayPage() {
           </div>
         </div>
       </div>
+
+      {s?.event.footerText && (
+        <p className="mb-4 text-center text-gray-400"
+           style={{ fontSize: 'clamp(0.65rem, 0.9vw, 0.8rem)' }}>
+          {s.event.footerText}
+        </p>
+      )}
 
       {/* ══ SCHEDULE ═════════════════════════════════════ */}
       {s?.schedule && s.schedule.length > 0 && (

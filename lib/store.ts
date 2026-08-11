@@ -31,11 +31,36 @@ function getSql() {
 
 async function ensureSchema(): Promise<void> {
   if (!schemaReady) {
-    schemaReady = getSql()`CREATE TABLE IF NOT EXISTS event_timer_state (
-      id text PRIMARY KEY,
-      state jsonb NOT NULL,
-      updated_at timestamptz NOT NULL DEFAULT now()
-    )`.then(() => undefined)
+    schemaReady = (async () => {
+      const sql = getSql()
+      await sql`CREATE TABLE IF NOT EXISTS event_timer_state (
+        id text PRIMARY KEY,
+        state jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`
+      await sql`CREATE TABLE IF NOT EXISTS event_timer_logos (
+        id text PRIMARY KEY,
+        data text NOT NULL,
+        name text NOT NULL,
+        display_order integer NOT NULL DEFAULT 0,
+        is_archived boolean NOT NULL DEFAULT false,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`
+
+      const existing = await sql`SELECT count(*)::int AS count FROM event_timer_logos` as { count: number }[]
+      const legacy = await sql`SELECT state -> 'logos' AS logos FROM event_timer_state WHERE id = 'primary'` as { logos?: Logo[] }[]
+      const legacyLogos = Array.isArray(legacy[0]?.logos) ? legacy[0].logos : []
+      if (existing[0]?.count === 0 && legacyLogos.length > 0) {
+        for (const logo of legacyLogos) {
+          await sql`INSERT INTO event_timer_logos (id, data, name, display_order, is_archived)
+            VALUES (${logo.id}, ${logo.data}, ${logo.name}, ${logo.order}, ${logo.isArchived ?? false})
+            ON CONFLICT (id) DO NOTHING`
+        }
+        await sql`UPDATE event_timer_state
+          SET state = jsonb_set(state, '{logos}', '[]'::jsonb), updated_at = now()
+          WHERE id = 'primary'`
+      }
+    })()
   }
   await schemaReady
 }
@@ -119,11 +144,75 @@ export async function setAnnouncement(announcement: AnnouncementData | null): Pr
 }
 
 export async function getLogos(): Promise<Logo[]> {
-  return (await readState()).logos
+  await ensureSchema()
+  const sql = getSql()
+  const rows = await sql`SELECT id, data, name, display_order, is_archived
+    FROM event_timer_logos ORDER BY display_order ASC, id ASC` as {
+      id: string; data: string; name: string; display_order: number; is_archived: boolean
+    }[]
+  return rows.map(row => ({ id: row.id, data: row.data, name: row.name, order: row.display_order, isArchived: row.is_archived }))
+}
+
+export async function getActiveLogos(): Promise<Logo[]> {
+  await ensureSchema()
+  const sql = getSql()
+  const rows = await sql`SELECT id, data, name, display_order
+    FROM event_timer_logos WHERE is_archived = false ORDER BY display_order ASC, id ASC` as {
+      id: string; data: string; name: string; display_order: number
+    }[]
+  return rows.map(row => ({ id: row.id, data: row.data, name: row.name, order: row.display_order }))
+}
+
+export async function getLogosRevision(): Promise<string | null> {
+  await ensureSchema()
+  const sql = getSql()
+  const rows = await sql`SELECT MAX(updated_at)::text AS revision FROM event_timer_logos` as { revision: string | null }[]
+  return rows[0]?.revision ?? null
+}
+
+export async function addLogo(data: string, name: string): Promise<Logo> {
+  await ensureSchema()
+  const sql = getSql()
+  const rows = await sql`SELECT COALESCE(MAX(display_order), -1) + 1 AS next_order FROM event_timer_logos` as { next_order: number }[]
+  const logo: Logo = {
+    id: `logo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    data,
+    name,
+    order: rows[0]?.next_order ?? 0,
+  }
+  await sql`INSERT INTO event_timer_logos (id, data, name, display_order, is_archived)
+    VALUES (${logo.id}, ${logo.data}, ${logo.name}, ${logo.order}, false)`
+  return logo
+}
+
+export async function setLogoArchived(id: string, isArchived: boolean): Promise<boolean> {
+  await ensureSchema()
+  const sql = getSql()
+  const rows = await sql`UPDATE event_timer_logos SET is_archived = ${isArchived}, updated_at = now()
+    WHERE id = ${id} RETURNING id` as { id: string }[]
+  return rows.length > 0
+}
+
+export async function deleteLogo(id: string): Promise<boolean> {
+  await ensureSchema()
+  const sql = getSql()
+  const rows = await sql`DELETE FROM event_timer_logos WHERE id = ${id} RETURNING id` as { id: string }[]
+  return rows.length > 0
 }
 
 export async function setLogos(logos: Logo[]): Promise<void> {
-  const state = await readState()
-  state.logos = logos
-  await writeState(state)
+  await ensureSchema()
+  const sql = getSql()
+  const existing = await sql`SELECT id FROM event_timer_logos` as { id: string }[]
+  const ids = new Set(logos.map(logo => logo.id))
+  for (const logo of logos) {
+    await sql`INSERT INTO event_timer_logos (id, data, name, display_order, is_archived, updated_at)
+      VALUES (${logo.id}, ${logo.data}, ${logo.name}, ${logo.order}, ${logo.isArchived ?? false}, now())
+      ON CONFLICT (id) DO UPDATE SET
+        data = EXCLUDED.data, name = EXCLUDED.name, display_order = EXCLUDED.display_order,
+        is_archived = EXCLUDED.is_archived, updated_at = now()`
+  }
+  for (const logo of existing) {
+    if (!ids.has(logo.id)) await sql`DELETE FROM event_timer_logos WHERE id = ${logo.id}`
+  }
 }

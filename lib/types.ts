@@ -63,6 +63,7 @@ export interface StateResponse {
   schedule: Session[]
   announcement: AnnouncementData | null
   logos: Logo[]
+  logosRevision: string | null
   currentSession: Session | null
   nextSession: Session | null
 }

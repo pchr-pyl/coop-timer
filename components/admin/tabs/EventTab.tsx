@@ -21,6 +21,8 @@ export default function EventTab() {
   const [saving, setSaving] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
+  const [archiveName, setArchiveName] = useState('')
 
   const notifyDisplay = () => {
     localStorage.setItem('event-timer-refresh', 'event-updated')
@@ -63,8 +65,7 @@ export default function EventTab() {
   }
 
   const saveToArchive = async () => {
-    const name = window.prompt('ตั้งชื่อชุดข้อมูลในคลัง', form.name || 'ชุดข้อมูลงาน')
-    if (name === null) return
+    const name = archiveName.trim() || form.name || 'ชุดข้อมูลงาน'
     setArchiving(true)
     const response = await fetch('/api/event-archives', {
       method: 'POST',
@@ -74,6 +75,8 @@ export default function EventTab() {
     if (response.ok) {
       notifyDisplay()
       await fetchArchives()
+      setArchiveDialogOpen(false)
+      setArchiveName('')
     }
     setArchiving(false)
   }
@@ -112,7 +115,7 @@ export default function EventTab() {
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               {saved ? 'บันทึกแล้ว' : 'บันทึก'}
             </button>
-            <button type="button" onClick={saveToArchive} disabled={archiving} className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm transition-colors">
+            <button type="button" onClick={() => { setArchiveName(form.name); setArchiveDialogOpen(true) }} disabled={archiving} className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm transition-colors">
               {archiving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
               บันทึกเข้าคลัง
             </button>
@@ -144,6 +147,24 @@ export default function EventTab() {
           </div>
         )}
       </section>
+
+      {archiveDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4" role="presentation" onMouseDown={() => setArchiveDialogOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="archive-dialog-title" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onMouseDown={event => event.stopPropagation()}>
+            <h3 id="archive-dialog-title" className="text-base font-semibold text-gray-900">ตั้งชื่อชุดข้อมูลในคลัง</h3>
+            <p className="mt-1 text-sm text-gray-500">ตั้งชื่อให้ค้นหาและเรียกกลับมาใช้ครั้งถัดไปได้ง่าย</p>
+            <label className="mt-4 block text-sm font-medium text-gray-700" htmlFor="archive-name">ชื่อชุดข้อมูล</label>
+            <input id="archive-name" autoFocus value={archiveName} onChange={event => setArchiveName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void saveToArchive() }}
+              className="mt-1.5 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-orange-400" />
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setArchiveDialogOpen(false)} disabled={archiving} className="rounded-xl px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100">ยกเลิก</button>
+              <button type="button" onClick={saveToArchive} disabled={archiving} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-600">
+                {archiving && <Loader2 className="h-4 w-4 animate-spin" />} บันทึกเข้าคลัง
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
