@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless'
-import type { AppState, EventData, TimerData, Session, AnnouncementData, Logo } from './types'
+import type { AppState, EventData, TimerData, Session, AnnouncementData, Logo, EventArchive } from './types'
 
 const DEFAULT_STATE: AppState = {
   event: {
@@ -14,6 +14,7 @@ const DEFAULT_STATE: AppState = {
   schedule: [],
   announcement: null,
   logos: [],
+  eventArchives: [],
 }
 
 let sqlClient: ReturnType<typeof neon> | null = null
@@ -68,10 +69,41 @@ export async function updateEvent(data: Partial<EventData>): Promise<void> {
   await writeState(state)
 }
 
+export async function getEventArchives(): Promise<EventArchive[]> {
+  return (await readState()).eventArchives ?? []
+}
+
+export async function saveEventArchive(name: string, event: EventData): Promise<EventArchive> {
+  const state = await readState()
+  const archive: EventArchive = {
+    id: `event_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    name,
+    event,
+    savedAt: new Date().toISOString(),
+  }
+  state.event = event
+  state.eventArchives = [...(state.eventArchives ?? []), archive]
+  await writeState(state)
+  return archive
+}
+
+export async function deleteEventArchive(id: string): Promise<void> {
+  const state = await readState()
+  state.eventArchives = (state.eventArchives ?? []).filter(archive => archive.id !== id)
+  await writeState(state)
+}
+
 export async function updateTimer(data: Partial<TimerData>): Promise<void> {
   const state = await readState()
   state.timer = { ...state.timer, ...data }
   await writeState(state)
+}
+
+export async function mutateTimer(mutator: (timer: TimerData) => Partial<TimerData>): Promise<TimerData> {
+  const state = await readState()
+  state.timer = { ...state.timer, ...mutator(state.timer) }
+  await writeState(state)
+  return state.timer
 }
 
 export async function setSchedule(sessions: Session[]): Promise<void> {

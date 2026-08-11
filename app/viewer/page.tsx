@@ -112,7 +112,7 @@ export default function ViewerPage() {
 
         {/* Current session */}
         {s?.currentSession && (
-          <div className="bg-white rounded-2xl shadow-sm p-4 border-l-4" style={{ borderColor: '#F37321' }}>
+          <div className="hidden bg-white rounded-2xl shadow-sm p-4 border-l-4" style={{ borderColor: '#F37321' }}>
             <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">กิจกรรมปัจจุบัน</p>
             <p className="font-bold text-gray-900 text-base">{s.currentSession.name}</p>
             <p className="text-sm text-gray-500 mt-0.5">
@@ -126,7 +126,7 @@ export default function ViewerPage() {
 
         {/* Next session */}
         {s?.nextSession && (
-          <div className="bg-white rounded-2xl shadow-sm p-4 border-l-4" style={{ borderColor: '#7B5AA6' }}>
+          <div className="hidden bg-white rounded-2xl shadow-sm p-4 border-l-4" style={{ borderColor: '#7B5AA6' }}>
             <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">ถัดไป</p>
             <p className="font-semibold text-gray-900">{s.nextSession.name}</p>
             <p className="text-sm text-gray-500">{s.nextSession.startTime} น.</p>
@@ -135,7 +135,7 @@ export default function ViewerPage() {
 
         {/* Schedule */}
         {s?.schedule && s.schedule.length > 0 && (
-          <div className="bg-white rounded-2xl shadow-sm p-4">
+          <div className="hidden bg-white rounded-2xl shadow-sm p-4">
             <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-3">ตารางกิจกรรม</p>
             <div className="space-y-2.5">
               {s.schedule.map(sess => (

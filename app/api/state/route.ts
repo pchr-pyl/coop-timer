@@ -14,16 +14,17 @@ export async function GET() {
     await updateTimer({ status: 'finished' })
   }
 
-  const activeIdx = state.schedule.findIndex(s => s.isActive)
-  const currentSession = activeIdx >= 0 ? state.schedule[activeIdx] : null
-  const nextSession = activeIdx >= 0 && activeIdx < state.schedule.length - 1
-    ? state.schedule[activeIdx + 1]
+  const schedule = state.schedule.filter(session => !session.isArchived)
+  const activeIdx = schedule.findIndex(s => s.isActive)
+  const currentSession = activeIdx >= 0 ? schedule[activeIdx] : null
+  const nextSession = activeIdx >= 0 && activeIdx < schedule.length - 1
+    ? schedule[activeIdx + 1]
     : null
 
   const response: StateResponse = {
     event: state.event,
     timer: { ...state.timer, remaining },
-    schedule: state.schedule,
+    schedule,
     announcement: state.announcement,
     logos: state.logos,
     currentSession,

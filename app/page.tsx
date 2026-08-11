@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import Image from 'next/image'
-import type { StateResponse } from '@/lib/types'
+import type { StateResponse, TimerData } from '@/lib/types'
 import { getRemaining } from '@/lib/timer'
 
 function fmt(s: number) {
@@ -11,6 +11,45 @@ function fmt(s: number) {
   const ss = s % 60
   if (h > 0) return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`
   return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`
+}
+
+function getOptimisticTimer(timer: TimerData, body: Record<string, unknown>): TimerData {
+  const action = body.action
+  const duration = typeof body.duration === 'number' && Number.isFinite(body.duration)
+    ? Math.max(0, Math.floor(body.duration))
+    : timer.duration
+  const seconds = typeof body.seconds === 'number' && Number.isFinite(body.seconds)
+    ? Math.max(0, Math.floor(body.seconds))
+    : 60
+  const now = new Date().toISOString()
+
+  switch (action) {
+    case 'set': return { ...timer, status: 'idle', duration, startTime: null, pausedAt: null, label: typeof body.label === 'string' ? body.label : '' }
+    case 'start': return { ...timer, status: 'running', duration, startTime: now, pausedAt: null, label: typeof body.label === 'string' ? body.label : timer.label }
+    case 'pause': return timer.status === 'running' ? { ...timer, status: 'paused', pausedAt: now } : timer
+    case 'resume': {
+      if (timer.status !== 'paused') return timer
+      const remaining = getRemaining(timer)
+      return { ...timer, status: 'running', startTime: new Date(Date.now() - (timer.duration - remaining) * 1000).toISOString(), pausedAt: null }
+    }
+    case 'reset':
+    case 'stop': return { ...timer, status: 'idle', startTime: null, pausedAt: null }
+    case 'addTime': {
+      if (timer.status === 'idle') return { ...timer, duration: timer.duration + seconds }
+      const startTime = new Date(new Date(timer.startTime!).getTime() + seconds * 1000).toISOString()
+      return timer.status === 'paused'
+        ? { ...timer, startTime, pausedAt: new Date(new Date(timer.pausedAt!).getTime() + seconds * 1000).toISOString() }
+        : { ...timer, startTime }
+    }
+    case 'reduceTime': {
+      if (timer.status === 'idle') return { ...timer, duration: Math.max(0, timer.duration - seconds) }
+      const startTime = new Date(new Date(timer.startTime!).getTime() - seconds * 1000).toISOString()
+      return timer.status === 'paused'
+        ? { ...timer, startTime, pausedAt: new Date(new Date(timer.pausedAt!).getTime() - seconds * 1000).toISOString() }
+        : { ...timer, startTime }
+    }
+    default: return timer
+  }
 }
 
 /* ── clock helpers (no hooks — called inside useEffect) ─ */
@@ -49,6 +88,8 @@ export default function DisplayPage() {
   const [clock, setClock]       = useState({ timeStr: '--:--:--', dateStr: '' })
   const [customMin, setCustomMin] = useState(5)
   const stateRef = useRef<StateResponse | null>(null)
+  const timerRequestQueue = useRef(Promise.resolve())
+  const timerRequestVersion = useRef(0)
 
   /* clock */
   useEffect(() => {
@@ -82,6 +123,17 @@ export default function DisplayPage() {
     }
   }, [fetchState])
 
+  useEffect(() => {
+    const refresh = () => { void fetchState() }
+    const channel = new BroadcastChannel('event-timer-sync')
+    channel.onmessage = refresh
+    window.addEventListener('storage', refresh)
+    return () => {
+      channel.close()
+      window.removeEventListener('storage', refresh)
+    }
+  }, [fetchState])
+
   /* local 1-second tick — just -1 per tick; poll every 2s corrects drift */
   useEffect(() => {
     if (state?.timer.status !== 'running') return
@@ -95,13 +147,39 @@ export default function DisplayPage() {
   }, [state?.timer.status, state?.timer.startTime])
 
   /* timer API helper */
-  const timerAPI = useCallback(async (body: Record<string, unknown>) => {
-    await fetch('/api/timer', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    await fetchState()
+  const timerAPI = useCallback((body: Record<string, unknown>) => {
+    const version = ++timerRequestVersion.current
+    const current = stateRef.current
+    if (current) {
+      const timer = getOptimisticTimer(current.timer, body)
+      const optimisticState: StateResponse = {
+        ...current,
+        timer: { ...timer, remaining: getRemaining(timer) },
+      }
+      stateRef.current = optimisticState
+      setState(optimisticState)
+      setRemaining(optimisticState.timer.remaining)
+    }
+
+    timerRequestQueue.current = timerRequestQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        const response = await fetch('/api/timer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        if (!response.ok) throw new Error('Timer update failed')
+        const timer = await response.json() as TimerData & { remaining: number }
+        if (version !== timerRequestVersion.current || !stateRef.current) return
+        const confirmedState = { ...stateRef.current, timer }
+        stateRef.current = confirmedState
+        setState(confirmedState)
+        setRemaining(timer.remaining)
+      })
+      .catch(() => {
+        if (version === timerRequestVersion.current) void fetchState()
+      })
   }, [fetchState])
 
   /* derived */
@@ -114,7 +192,10 @@ export default function DisplayPage() {
     ? Math.max(0, Math.min(100, ((s.timer.duration - remaining) / s.timer.duration) * 100))
     : 0
   const timerColor = isFinished ? '#DC2626' : isPaused ? '#D97706' : status === 'running' ? '#1E3A8A' : '#94A3B8'
-  const logos      = s?.logos?.length ? s.logos.map(l => ({ src: l.data, alt: l.name })) : DEFAULT_LOGOS
+  const activeLogos = s?.logos?.filter(logo => !logo.isArchived) ?? []
+  const logos      = activeLogos.length
+    ? activeLogos.map(l => ({ src: l.data, alt: l.name, scale: 1.25 }))
+    : s ? DEFAULT_LOGOS.map(logo => ({ ...logo, scale: 1 })) : []
 
   /* ════════════════════════════════════════════════════
      RENDER
@@ -130,15 +211,17 @@ export default function DisplayPage() {
       {/* ══ LOGOS ════════════════════════════════════════ */}
       <div className="flex items-center justify-center
                       gap-4 sm:gap-6 md:gap-8 lg:gap-10
+                      min-h-14 sm:min-h-16 md:min-h-[4.5rem] lg:min-h-20 xl:min-h-24
                       mb-3 sm:mb-4 md:mb-5 lg:mb-7 xl:mb-8">
         {logos.map((logo, i) => (
           <div key={i} className="flex items-center justify-center
-                                  h-10 sm:h-12 md:h-14 lg:h-16 xl:h-20">
+                                  h-14 sm:h-16 md:h-[4.5rem] lg:h-20 xl:h-24">
             <Image
               src={logo.src} alt={logo.alt}
-              width={140} height={80}
-              className="object-contain w-auto
-                         max-h-10 sm:max-h-12 md:max-h-14 lg:max-h-16 xl:max-h-20"
+              width={280} height={112}
+              className="relative z-10 object-contain w-auto
+                         max-h-14 sm:max-h-16 md:max-h-[4.5rem] lg:max-h-20 xl:max-h-24"
+              style={{ transform: `scale(${logo.scale})` }}
               unoptimized
             />
           </div>
@@ -196,16 +279,16 @@ export default function DisplayPage() {
       {/* ══ TIMER CARD ═══════════════════════════════════ */}
       <div
         className="w-full text-center
-                   max-w-xs sm:max-w-md md:max-w-xl lg:max-w-2xl
+                   max-w-xs sm:max-w-md md:max-w-lg
                    rounded-2xl lg:rounded-3xl
-                   px-5 sm:px-7 md:px-8 lg:px-10
-                   py-4 sm:py-5 md:py-6 lg:py-8
-                   mb-4 sm:mb-5 lg:mb-6"
+                   px-4 sm:px-5 md:px-6
+                   py-4 sm:py-4 md:py-5
+                   mb-3 sm:mb-4"
         style={{ background: '#EFF6FF', border: '1px solid #BFDBFE' }}
       >
         {/* Session name or timer label */}
         {s?.currentSession ? (
-          <div className="mb-2 sm:mb-3">
+          <div className="hidden mb-2 sm:mb-3">
             <p className="font-semibold uppercase tracking-widest text-blue-400
                           text-xs mb-0.5 sm:mb-1">
               หัวข้อปัจจุบัน
@@ -225,7 +308,7 @@ export default function DisplayPage() {
           </p>
         ) : null}
 
-        <p className="text-gray-400 font-medium mb-1
+        <p className="text-gray-400 font-medium mb-0.5
                       text-xs sm:text-sm md:text-base lg:text-lg">
           นาฬิกาจับเวลา
         </p>
@@ -234,7 +317,7 @@ export default function DisplayPage() {
         <div
           className={`font-black font-mono tabular-nums leading-none ${isFinished ? 'animate-pulse' : ''}`}
           style={{
-            fontSize: 'clamp(3rem, 14vw, 9rem)',
+            fontSize: 'clamp(4.125rem, 12vw, 7.5rem)',
             color: timerColor,
             letterSpacing: '-0.02em',
           }}
@@ -243,7 +326,7 @@ export default function DisplayPage() {
         </div>
 
         {/* Status */}
-        <p className="text-gray-400 font-medium mt-2 sm:mt-3
+        <p className="text-gray-400 font-medium mt-1.5 sm:mt-2
                       text-xs sm:text-sm lg:text-base">
           {STATUS_LABEL[status]}
           {isRunning && (
@@ -253,8 +336,8 @@ export default function DisplayPage() {
 
         {/* Progress bar */}
         {status !== 'idle' && (
-          <div className="mt-3 sm:mt-4 lg:mt-5">
-            <div className="h-2 sm:h-2.5 lg:h-3 rounded-full overflow-hidden bg-blue-100">
+          <div className="mt-2 sm:mt-3">
+            <div className="h-1.5 sm:h-2 rounded-full overflow-hidden bg-blue-100">
               <div
                 className="h-full rounded-full transition-all duration-1000"
                 style={{
@@ -263,24 +346,30 @@ export default function DisplayPage() {
                 }}
               />
             </div>
-            <p className="text-right mt-1 text-blue-400 text-xs sm:text-xs lg:text-sm">
+            <p className="text-right mt-0.5 text-blue-400 text-xs">
               {Math.round(pct)}%
             </p>
           </div>
         )}
 
         {/* ── CONTROLS ─────────────────────────────────── */}
-        <div className="hidden" aria-hidden="true">
+      </div>
+
+      <div
+        className="w-full max-w-xs sm:max-w-md md:max-w-lg rounded-2xl lg:rounded-3xl px-4 sm:px-5 md:px-6 py-4 sm:py-4 md:py-5 mb-4 sm:mb-5 lg:mb-6"
+        style={{ background: '#EFF6FF', border: '1px solid #BFDBFE' }}
+      >
+        <div className="space-y-2 sm:space-y-2.5">
+          <p className="font-bold text-blue-800 text-xs sm:text-sm">ตั้งค่านับเวลาถอยหลัง</p>
 
           {/* Preset buttons */}
-          <div className="flex gap-2 sm:gap-3">
-            {[5, 10, 15].map(min => (
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            {[5, 10, 15, 30].map(min => (
               <button
                 key={min}
                 onClick={() => timerAPI({ action: 'set', duration: min * 60 })}
-                className="flex-1 font-bold rounded-full py-2 sm:py-2.5 text-white transition-opacity hover:opacity-80 active:opacity-60
-                           text-xs sm:text-sm lg:text-base"
-                style={{ background: '#1E3A8A' }}
+                className="font-bold rounded-full py-2 text-white transition-opacity hover:opacity-80 active:opacity-60 text-xs sm:text-sm"
+                style={{ background: '#2554D8' }}
               >
                 {min} นาที
               </button>
@@ -295,15 +384,16 @@ export default function DisplayPage() {
               max={240}
               value={customMin}
               onChange={e => setCustomMin(Number(e.target.value))}
+              aria-label="จำนวนนาที"
               className="flex-1 rounded-full border border-gray-200 bg-white text-center font-semibold text-gray-700 outline-none focus:border-blue-300
                          text-sm sm:text-base
-                         py-2 sm:py-2.5 px-4"
+                         py-1.5 sm:py-2 px-4"
             />
             <button
               onClick={() => timerAPI({ action: 'set', duration: customMin * 60 })}
-              className="rounded-full px-4 sm:px-6 py-2 sm:py-2.5 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+              className="rounded-full px-4 sm:px-5 py-1.5 sm:py-2 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
                          text-sm sm:text-base flex-shrink-0"
-              style={{ background: '#F37321' }}
+              style={{ background: '#FF6B14' }}
             >
               ตั้งเวลา
             </button>
@@ -314,7 +404,7 @@ export default function DisplayPage() {
             {status === 'running' ? (
               <button
                 onClick={() => timerAPI({ action: 'pause' })}
-                className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                className="flex-1 rounded-full py-2 sm:py-2.5 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
                            text-sm sm:text-base lg:text-lg"
                 style={{ background: '#D97706' }}
               >
@@ -323,27 +413,27 @@ export default function DisplayPage() {
             ) : status === 'paused' ? (
               <button
                 onClick={() => timerAPI({ action: 'resume' })}
-                className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                className="flex-1 rounded-full py-2 sm:py-2.5 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
                            text-sm sm:text-base lg:text-lg"
-                style={{ background: '#16A34A' }}
+                style={{ background: '#15803D' }}
               >
                 ต่อ
               </button>
             ) : (
               <button
                 onClick={() => timerAPI({ action: 'start' })}
-                className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+                className="flex-1 rounded-full py-2 sm:py-2.5 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
                            text-sm sm:text-base lg:text-lg"
-                style={{ background: '#16A34A' }}
+                style={{ background: '#15803D' }}
               >
                 เริ่ม
               </button>
             )}
             <button
               onClick={() => timerAPI({ action: 'reset' })}
-              className="flex-1 rounded-full py-2.5 sm:py-3 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
+              className="flex-1 rounded-full py-2 sm:py-2.5 text-white font-bold transition-opacity hover:opacity-80 active:opacity-60
                          text-sm sm:text-base lg:text-lg"
-              style={{ background: '#6B7280' }}
+              style={{ background: '#687A94' }}
             >
               รีเซ็ต
             </button>
@@ -353,7 +443,7 @@ export default function DisplayPage() {
 
       {/* ══ SCHEDULE ═════════════════════════════════════ */}
       {s?.schedule && s.schedule.length > 0 && (
-        <div className="w-full max-w-xs sm:max-w-md md:max-w-xl lg:max-w-2xl">
+        <div className="hidden w-full max-w-xs sm:max-w-md md:max-w-xl lg:max-w-2xl">
           <h3 className="text-center font-semibold text-gray-400 uppercase tracking-widest
                          text-xs sm:text-xs lg:text-sm
                          mb-2 sm:mb-3">

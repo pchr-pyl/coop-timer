@@ -9,6 +9,13 @@ export interface EventData {
   footerText: string
 }
 
+export interface EventArchive {
+  id: string
+  name: string
+  event: EventData
+  savedAt: string
+}
+
 export interface TimerData {
   status: TimerStatus
   startTime: string | null
@@ -24,6 +31,7 @@ export interface Session {
   endTime: string
   description: string
   isActive: boolean
+  isArchived?: boolean
 }
 
 export interface AnnouncementData {
@@ -37,6 +45,7 @@ export interface Logo {
   data: string
   name: string
   order: number
+  isArchived?: boolean
 }
 
 export interface AppState {
@@ -45,6 +54,7 @@ export interface AppState {
   schedule: Session[]
   announcement: AnnouncementData | null
   logos: Logo[]
+  eventArchives?: EventArchive[]
 }
 
 export interface StateResponse {

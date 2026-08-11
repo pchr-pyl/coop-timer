@@ -4,15 +4,13 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { QRCodeSVG } from 'qrcode.react'
-import { Timer, Calendar, Image, Megaphone, Settings, LogOut, Monitor, QrCode, ExternalLink } from 'lucide-react'
+import { Timer, Calendar, Image, Megaphone, LogOut, Monitor, QrCode, ExternalLink } from 'lucide-react'
 import EventTab from '@/components/admin/tabs/EventTab'
-import ScheduleTab from '@/components/admin/tabs/ScheduleTab'
 import LogoTab from '@/components/admin/tabs/LogoTab'
 import AnnouncementTab from '@/components/admin/tabs/AnnouncementTab'
 
 const TABS = [
   { id: 'event',        label: 'ข้อมูลงาน',        icon: Calendar },
-  { id: 'schedule',     label: 'ตารางกิจกรรม',    icon: Settings },
   { id: 'logos',        label: 'โลโก้',            icon: Image },
   { id: 'announcement', label: 'ประกาศ',           icon: Megaphone },
   { id: 'qr',          label: 'QR Code',           icon: QrCode },
@@ -110,7 +108,6 @@ export default function AdminPage() {
         {/* Tab content */}
         <div className="p-6">
           {tab === 'event'        && <EventTab />}
-          {tab === 'schedule'     && <ScheduleTab />}
           {tab === 'logos'        && <LogoTab />}
           {tab === 'announcement' && <AnnouncementTab />}
           {tab === 'qr'           && (
