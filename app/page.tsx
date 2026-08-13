@@ -92,6 +92,19 @@ export default function DisplayPage() {
   const timerRequestQueue = useRef(Promise.resolve())
   const timerRequestVersion = useRef(0)
   const pendingTimerRequests = useRef(0)
+  const remainingAnchor = useRef({ seconds: 0, at: 0 })
+
+  const anchorRemaining = useCallback((seconds: number) => {
+    const safeSeconds = Math.max(0, Math.floor(seconds))
+    remainingAnchor.current = { seconds: safeSeconds, at: performance.now() }
+    setRemaining(safeSeconds)
+  }, [])
+
+  const getAnchoredRemaining = useCallback(() => {
+    if (stateRef.current?.timer.status !== 'running') return remainingAnchor.current.seconds
+    const elapsed = Math.floor((performance.now() - remainingAnchor.current.at) / 1000)
+    return Math.max(0, remainingAnchor.current.seconds - elapsed)
+  }, [])
 
   /* clock */
   useEffect(() => {
@@ -116,9 +129,9 @@ export default function DisplayPage() {
       if (pendingTimerRequests.current > 0 || requestVersion !== timerRequestVersion.current) return
       setState(data)
       stateRef.current = data
-      setRemaining(data.timer.remaining)
+      anchorRemaining(data.timer.remaining)
     } catch {}
-  }, [])
+  }, [anchorRemaining])
 
   const fetchDisplayLogos = useCallback(async () => {
     try {
@@ -156,14 +169,14 @@ export default function DisplayPage() {
   /* local 1-second tick — just -1 per tick; poll every 2s corrects drift */
   useEffect(() => {
     if (state?.timer.status !== 'running') return
-    let timeout: ReturnType<typeof setTimeout>
     const tick = () => {
-      if (stateRef.current) setRemaining(getRemaining(stateRef.current.timer))
-      timeout = setTimeout(tick, 1_000 - (Date.now() % 1_000) + 15)
+      if (stateRef.current?.timer.status !== 'running') return
+      setRemaining(getAnchoredRemaining())
     }
     tick()
-    return () => clearTimeout(timeout)
-  }, [state?.timer.status, state?.timer.startTime])
+    const interval = window.setInterval(tick, 200)
+    return () => window.clearInterval(interval)
+  }, [state?.timer.status, state?.timer.startTime, getAnchoredRemaining])
 
   /* timer API helper */
   const timerAPI = useCallback((body: Record<string, unknown>) => {
@@ -172,13 +185,18 @@ export default function DisplayPage() {
     const current = stateRef.current
     if (current) {
       const timer = getOptimisticTimer(current.timer, body)
+      const optimisticRemaining = body.action === 'set'
+        ? timer.duration
+        : body.action === 'start' && current.timer.status === 'idle'
+          ? timer.duration
+          : getAnchoredRemaining()
       const optimisticState: StateResponse = {
         ...current,
-        timer: { ...timer, remaining: getRemaining(timer) },
+        timer: { ...timer, remaining: optimisticRemaining },
       }
       stateRef.current = optimisticState
       setState(optimisticState)
-      setRemaining(optimisticState.timer.remaining)
+      anchorRemaining(optimisticState.timer.remaining)
     }
 
     timerRequestQueue.current = timerRequestQueue.current
@@ -195,7 +213,7 @@ export default function DisplayPage() {
         const confirmedState = { ...stateRef.current, timer }
         stateRef.current = confirmedState
         setState(confirmedState)
-        setRemaining(timer.remaining)
+        anchorRemaining(timer.remaining)
       })
       .catch(() => {
         if (version === timerRequestVersion.current) void fetchState()
@@ -204,7 +222,7 @@ export default function DisplayPage() {
         pendingTimerRequests.current = Math.max(0, pendingTimerRequests.current - 1)
         if (pendingTimerRequests.current === 0) void fetchState()
       })
-  }, [fetchState])
+  }, [anchorRemaining, fetchState, getAnchoredRemaining])
 
   /* derived */
   const s          = state
