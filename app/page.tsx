@@ -91,6 +91,7 @@ export default function DisplayPage() {
   const stateRef = useRef<StateResponse | null>(null)
   const timerRequestQueue = useRef(Promise.resolve())
   const timerRequestVersion = useRef(0)
+  const pendingTimerRequests = useRef(0)
 
   /* clock */
   useEffect(() => {
@@ -105,10 +106,14 @@ export default function DisplayPage() {
 
   /* poll state */
   const fetchState = useCallback(async () => {
+    // A polling response can have been produced before a button click.  Never
+    // let it replace the value the operator has just chosen.
+    const requestVersion = timerRequestVersion.current
     try {
       const response = await fetch('/api/state', { cache: 'no-store' })
       if (!response.ok) throw new Error('Unable to refresh event state')
       const data: StateResponse = await response.json()
+      if (pendingTimerRequests.current > 0 || requestVersion !== timerRequestVersion.current) return
       setState(data)
       stateRef.current = data
       setRemaining(data.timer.remaining)
@@ -163,6 +168,7 @@ export default function DisplayPage() {
   /* timer API helper */
   const timerAPI = useCallback((body: Record<string, unknown>) => {
     const version = ++timerRequestVersion.current
+    pendingTimerRequests.current += 1
     const current = stateRef.current
     if (current) {
       const timer = getOptimisticTimer(current.timer, body)
@@ -193,6 +199,10 @@ export default function DisplayPage() {
       })
       .catch(() => {
         if (version === timerRequestVersion.current) void fetchState()
+      })
+      .finally(() => {
+        pendingTimerRequests.current = Math.max(0, pendingTimerRequests.current - 1)
+        if (pendingTimerRequests.current === 0) void fetchState()
       })
   }, [fetchState])
 
